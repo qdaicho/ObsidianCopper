@@ -1,6 +1,6 @@
 # Obsidian Copper Complete — portable FreeCAD theme and viewport tools
 ACTION = 'configure'  # configure | apply | restore
-RELEASE = '1.7.4'
+RELEASE = '1.7.5'
 VERSION = '4.0.10'
 AUTO_START = True  # Restore removes only this theme's generated startup loader.
 import math, os, json, sys, shutil, subprocess, re
@@ -937,25 +937,6 @@ class Overlay(QtWidgets.QWidget):
  def paintEvent(self,event):
   c=self.owner;p=QtGui.QPainter(self)
   mono=QtGui.QFont('DejaVu Sans Mono');mono.setPixelSize(13)
-  if c.info:
-   width=min(360,self.width()-175)
-   if width>=170:
-    header=QtGui.QFont(self.font());header.setPixelSize(14);header.setBold(True)
-    p.setFont(header);p.fillRect(20,17,4,14,QtGui.QColor('#c06d59'))
-    p.setPen(QtGui.QColor('#d5d7d8'));p.drawText(32,29,'DOCUMENT / 3D VIEW')
-    p.setFont(mono);fm=QtGui.QFontMetrics(mono)
-    if c.info_lines:
-     p.drawText(20,51,fm.elidedText(c.info_lines[0],QtCore.Qt.ElideMiddle,width))
-     p.setPen(QtGui.QColor('#383838'));p.drawLine(20,59,20+width,59)
-     for i,(label,value) in enumerate(c.info_lines[1:]):
-      y=78+i*18
-      p.setPen(QtGui.QColor('#92999f'));p.drawText(20,y,label)
-      p.setPen(QtGui.QColor('#d5d7d8'))
-      p.drawText(117,y,fm.elidedText(value,QtCore.Qt.ElideRight,width-97))
-   p.setPen(QtGui.QColor('#353535'))
-   for x,y,dx,dy in ((10,10,1,1),(self.width()-10,10,-1,1),
-                   (10,self.height()-10,1,-1),(self.width()-10,self.height()-10,-1,-1)):
-    p.drawLine(x,y,x+12*dx,y);p.drawLine(x,y,x,y+12*dy)
   if c.scale and c.mmpp and self.width()>330 and self.height()>230:
    target=c.mmpp*200
    decade=10**math.floor(math.log10(target))
@@ -978,13 +959,6 @@ class Overlay(QtWidgets.QWidget):
    p.drawText(round(x+pixels-fm.horizontalAdvance(end)/2),y+25,end)
   p.end()
 
-class SelectionObserver:
- def __init__(self,owner):self.owner=owner
- def addSelection(self,*args):self.owner.schedule()
- removeSelection = setSelection = clearSelection = addSelection
- def slotChangedDocument(self,doc,prop):
-  if prop=='Label':self.owner.schedule()
-
 class SketchEditObserver:
  def __init__(self,owner):self.owner=owner
  def slotInEdit(self,*args):self.owner.schedule()
@@ -995,13 +969,12 @@ class SketchEditObserver:
 
 class Viewport(QtCore.QObject):
  def __init__(self,mw):
-  super().__init__(mw);self.mw=mw;self.grid=True;self.scale=True;self.info=True;self.z=0.0
+  super().__init__(mw);self.mw=mw;self.grid=True;self.scale=True;self.z=0.0
   self.view=None;self.gl=None;self.root=None;self.node=None;self.camera=None;self.sensor=None;self.overlay=None
-  self.mmpp=None;self.perspective=False;self.info_lines=[];self.grid_signature=None;self.pending=False;self.closed=False
+  self.mmpp=None;self.perspective=False;self.grid_signature=None;self.pending=False;self.closed=False
   self.grid_builds=0;self.line_count=0;self.dialog=None;self.saved_mode=None;self.mode_widget=None;self.wire_control=None;self.layers=[]
   self.sketch_observer=SketchEditObserver(self);Gui.addDocumentObserver(self.sketch_observer)
   self.sketch_isolation=None;self.sketch_key=None;self.isolate_linked_sketches=True
-  self.selection=SelectionObserver(self);Gui.Selection.addObserver(self.selection);App.addDocumentObserver(self.selection)
   self.mdi=mw.findChild(QtWidgets.QMdiArea);self.mdi.subWindowActivated.connect(self.activate)
   self.app=QtWidgets.QApplication.instance();self.app.aboutToQuit.connect(self.stop)
   self.mode_connections=[]
@@ -1171,19 +1144,11 @@ class Viewport(QtCore.QObject):
      coords.point.setNum(0);lines.numVertices.setNum(0)
      if pts:coords.point.setValues(0,len(pts),pts);lines.numVertices.setValues(0,len(pts)//2,[2]*(len(pts)//2))
     self.grid_signature=signature;self.grid_builds+=1;self.line_count=sum(len(p)//2 for p in points)
-   doc=App.ActiveDocument;selected=Gui.Selection.getSelectionEx(doc.Name) if doc else []
-   mode=next((a.text().replace('&','') for a in self.mode_connections if a.isChecked()),'Object-defined')
-   self.info_lines=[doc.Label if doc else '',
-    ('PROJECTION',self.view.getCameraType().upper()), ('DISPLAY',mode.upper())]
-   if self.grid:
-    self.info_lines.extend((('WORKPLANE','XY / Z %g mm'%self.z),('GRID',label_mm(step))))
-   if selected:
-    self.info_lines.append(('SELECTION','%d objects / %d subelements'%(len(selected),sum(len(s.SubElementNames) for s in selected))))
    if self.wire_control is not None:
     block=QtCore.QSignalBlocker(self.wire_control)
     self.wire_control.setChecked(any(a.objectName()=='Std_DrawStyleWireframe' and a.isChecked() for a in self.mode_connections))
     del block
-   self.overlay.setVisible(not editing and (self.info or self.scale));self.overlay.update()
+   self.overlay.setVisible(not editing and self.scale);self.overlay.update()
   except (RuntimeError,ReferenceError):self.detach_view()
   except Exception as e:App.Console.PrintError('Obsidian viewport: '+str(e)+'\n');self.detach_view()
  def defaults(self,name):
@@ -1223,7 +1188,6 @@ class Viewport(QtCore.QObject):
   self.closed=True
   disconnect(self.app.aboutToQuit, self.stop)
   Gui.removeDocumentObserver(self.sketch_observer);self.release_sketch_isolation()
-  Gui.Selection.removeObserver(self.selection);App.removeDocumentObserver(self.selection)
   with suppress(RuntimeError, TypeError):
    self.mdi.subWindowActivated.disconnect(self.activate)
   for a in self.mode_connections:
@@ -1303,7 +1267,7 @@ def configure():
     d = QtWidgets.QDialog(mw)
     d.setWindowTitle('Obsidian Copper — theme and viewport')
     layout = QtWidgets.QVBoxLayout(d)
-    note = QtWidgets.QLabel('The theme, grid, scale ruler, and view information are active.')
+    note = QtWidgets.QLabel('The theme, grid and scale ruler are active.')
     note.setWordWrap(True); layout.addWidget(note)
     d.theme_controller = theme
     if theme.toolbar_rows:
