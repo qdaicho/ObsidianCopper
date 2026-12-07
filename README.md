@@ -1,15 +1,26 @@
 # Obsidian Copper for FreeCAD
 
-A single FreeCAD macro with the Obsidian Copper theme, original FreeCAD icons, an adaptive XY grid, a projection-aware scale ruler, and live view information.
+Obsidian Copper is a portable dark theme with icon-only toolbars and an engineering viewport. It ships as a single FreeCAD macro.
 
-Open and run `ObsidianCopper_Complete.FCMacro` through FreeCAD's Macro dialog. The theme and viewport tools start together and return on FreeCAD startup. Run the macro again to open its controls.
+## What’s new in 1.6
 
-Viewport settings include the grid plane height, Gunmetal and Titanium defaults for new geometry, and FreeCAD's native Technical wireframe inspection mode. These appearance modes are alternatives. The perspective ruler measures at the camera focal plane.
+- Toolbars keep FreeCAD’s original icons and place commands on additional rows as the window narrows. Grouped toolbar commands appear as individual icons.
+- Spreadsheet color pickers and other specialized controls remain available through toolbar icons that open their native controls.
+- One master appearance profile sets the toolbar icon size, viewport and selection colors, lighting, navigation cube, and other shared appearance defaults. Run the macro again and choose **Apply master appearance preferences** to reapply the profile.
 
-To undo the installation, select **Restore original appearance and remove theme startup**. You can also set `ACTION = 'restore'` at the top of the same macro and run it. The macro uses saved appearance preferences in FreeCAD's user data directory to restore the previous settings.
+The viewport includes a depth-tested XY grid, a camera-based ruler, and live view information. The perspective ruler measures at the camera focal plane. Appearance presets apply to newly created geometry, and Technical mode uses FreeCAD’s native wireframe display.
 
-## Install through Addon Manager
+## Install or update through Addon Manager
 
-Add `https://github.com/qdaicho/ObsidianCopper` with branch `main` under **Edit → Preferences → Addon Manager → Custom repositories**. Open **Tools → Addon Manager**, refresh the list, and look for **ObsidianCopper**. After installing, run the macro from FreeCAD’s Macro dialog.
+1. Open **Edit → Preferences → Addon Manager → Custom repositories**.
+2. Add `https://github.com/qdaicho/ObsidianCopper` with branch `main`.
+3. Open **Tools → Addon Manager**, refresh the list, and install or update **ObsidianCopper**.
+4. Open FreeCAD’s Macro dialog and run `ObsidianCopper_Complete.FCMacro` once to apply the current version and update its startup copy.
 
-The repository includes the FreeCAD macro manifest. Listing in the default Addon Manager catalog requires acceptance by FreeCAD's catalog maintainers.
+The theme and viewport tools return when FreeCAD starts. Running the macro again opens its controls. For manual installation, download the `.FCMacro` file and run it through the same Macro dialog.
+
+Obsidian Copper is available through **Custom repositories**. Listing in FreeCAD’s default catalog requires approval from the catalog maintainers. Version 1.6 was tested on FreeCAD 26.3 for Linux.
+
+## Restore the original appearance
+
+Run the macro and select **Restore original appearance and remove theme startup** before uninstalling it. If the control window is unavailable, set `ACTION = 'restore'` near the top of the macro and run it. Restore reinstates the saved appearance preferences and native toolbar layout.

@@ -1,14 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <package format="1" xmlns="https://wiki.freecad.org/Package_Metadata">
   <name>ObsidianCopper</name>
-  <description>Dark FreeCAD theme with original command icons, an adaptive grid, a scale ruler, and live viewport information.</description>
-  <version>1.2.0</version>
+  <description>Dark FreeCAD theme with wrapping icon-only toolbars, shared appearance preferences, and engineering viewport tools.</description>
+  <version>1.6.0</version>
   <date>2026-12-07</date>
   <maintainer>qdaicho</maintainer>
   <url type="repository" branch="main">https://github.com/qdaicho/ObsidianCopper</url>
   <tag>theme</tag>
   <tag>dark-theme</tag>
   <tag>viewport</tag>
+  <tag>freecad-macro</tag>
+  <tag>freecad-theme</tag>
   <content>
     <macro>
       <name>Obsidian Copper</name>
