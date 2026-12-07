@@ -1,7 +1,7 @@
 # Obsidian Copper Complete — portable FreeCAD theme and viewport tools
 ACTION = 'configure'  # configure | apply | restore
-RELEASE = '1.7.5'
-VERSION = '4.0.10'
+RELEASE = '1.7.6'
+VERSION = '4.0.12'
 AUTO_START = True  # Restore removes only this theme's generated startup loader.
 import math, os, json, sys, shutil, subprocess, re
 from contextlib import suppress
@@ -400,10 +400,15 @@ class NativeProductivity(QtCore.QObject):
         self.row_breaks = set()
         self.compact_icons = {}
         self.rows_queued = False
+        self.isolated_bars = set()
         self.closed = False
-        self.global_positioned = False
         self.state = json.loads(self.backup.read_text()) if self.backup.exists() else None
         if not restore_only:
+            if self.state and self.state.get('active'):
+                # Undo older releases' toolbar replacements before arranging native rows.
+                labels_enabled = self.label_prefs.GetBool('ModelingToolbarLabels',False)
+                self.restore_legacy_toolbars()
+                self.label_prefs.SetBool('ModelingToolbarLabels',labels_enabled)
             mw.installEventFilter(self)
             QtWidgets.QApplication.instance().aboutToQuit.connect(self.release_rows)
             mw.workbenchActivated.connect(self.activate)
@@ -412,59 +417,8 @@ class NativeProductivity(QtCore.QObject):
     def group(self, workbench):
         return App.ParamGet(self.path+workbench+'/Toolbar')
 
-    def ensure_definition(self, workbench):
-        title,module,sections,stock = self.layouts[workbench]
-        parent = self.group(workbench)
-        if self.key in parent.GetGroups():
-            return parent.GetGroup(self.key).GetString('Name') == title
-        if any(parent.GetGroup(key).GetString('Name') == title for key in parent.GetGroups()):
-            return False
-        commands = set(Gui.listCommands())
-        if any(command not in commands for section in sections for command in section):
-            return False
-        if not self.state or not self.state.get('active'):
-            self.state = {'active':True, 'toolbar_state':bytes(self.mw.saveState().toBase64()).decode(),
-                          'definitions':[], 'visibility':{}}
-        if workbench not in self.state['definitions']:
-            self.state['definitions'].append(workbench)
-        atomic_json(self.backup,self.state)
-        definition = parent.GetGroup(self.key)
-        definition.SetString('Name',title)
-        definition.SetBool('Active',True)
-        for index, section in enumerate(sections):
-            if index:
-                definition.SetString('Separator'+str(index),'Separator')
-            for command in section:
-                definition.SetString(command,module)
-        return True
-
     def activate(self,*args):
-        active = Gui.activeWorkbench()
-        try:
-            scope = str(args[0]) if args else (active.name() if active else '')
-        except AttributeError:
-            scope = ''
-        self.ensure_definition('Global')
-        if scope in self.layouts and scope != 'Global':
-            self.ensure_definition(scope)
-        for key in ('Global', scope):
-            if key not in self.layouts or not self.state or key not in self.state['definitions']:
-                continue
-            title,_,_,stock = self.layouts[key]
-            bar = self.mw.findChild(QtWidgets.QToolBar,title)
-            if not bar or bar.isHidden():
-                continue
-            bar.setToolButtonStyle(QtCore.Qt.ToolButtonIconOnly)
-            contents = {entry[1] for entry in self.prefs.GetContents() or ()}
-            for name in stock:
-                if name in self.state['visibility']:
-                    continue
-                old = self.mw.findChild(QtWidgets.QToolBar,name)
-                if old and old.toggleViewAction().isVisible():
-                    self.state['visibility'][name] = [name in contents,self.prefs.GetBool(name),not old.isHidden()]
-                    atomic_json(self.backup,self.state)
-                    old.hide()
-                    self.prefs.SetBool(name,False)
+        self.isolated_bars.clear()
         self.apply_labels()
         self.queue_rows()
 
@@ -488,19 +442,6 @@ class NativeProductivity(QtCore.QObject):
                 if not bar.isHidden() and not bar.isFloating()
                 and mw.toolBarArea(bar) == QtCore.Qt.TopToolBarArea]
         bars.sort(key=lambda bar:(bar.y(),bar.x()))
-        global_bar = next((bar for bar in bars if bar.objectName()==self.layouts['Global'][0]),None)
-        command_bars = [bar for bar in bars if bar.objectName()!='Workbench']
-        if not self.global_positioned and global_bar and command_bars:
-            self.global_positioned = True
-            first = command_bars[0]
-            if first is not global_bar:
-                starts_row = mw.toolBarBreak(first)
-                mw.insertToolBar(first,global_bar)
-                bars.remove(global_bar)
-                bars.insert(bars.index(first),global_bar)
-                if starts_row and not mw.toolBarBreak(global_bar):
-                    mw.insertToolBarBreak(global_bar)
-                    self.row_breaks.add(global_bar)
         available = max(1,mw.contentsRect().width()-8)
         required = set()
         used = 0
@@ -526,16 +467,30 @@ class NativeProductivity(QtCore.QObject):
                     width=bar.sizeHint().width()
             if mw.toolBarBreak(bar) and bar not in self.row_breaks:
                 used=0
-            if used and used+width>available:
+            if used and (used+width>available or bar in self.isolated_bars):
                 required.add(bar)
                 used=0
-            used+=width
+            used=available if bar in self.isolated_bars else used+width
         for bar in self.row_breaks-required:
             with suppress(RuntimeError):
                 mw.removeToolBarBreak(bar)
         for bar in required-self.row_breaks:
             mw.insertToolBarBreak(bar)
         self.row_breaks=required
+        QtCore.QTimer.singleShot(0,self.check_overflow)
+
+    def check_overflow(self):
+        if self.closed:
+            return
+        for bar in self.mw.findChildren(QtWidgets.QToolBar):
+            if (bar in self.isolated_bars or not bar.isVisible() or bar.isFloating()
+                    or self.mw.toolBarArea(bar)!=QtCore.Qt.TopToolBarArea
+                    or bar.objectName()=='Workbench'):
+                continue
+            extension=bar.findChild(QtWidgets.QToolButton,'qt_toolbar_ext_button')
+            if extension and extension.isVisible():
+                self.isolated_bars.add(bar)
+                self.queue_rows()
 
     def release_rows(self):
         for bar in self.row_breaks:
@@ -585,7 +540,11 @@ class NativeProductivity(QtCore.QObject):
         with suppress(RuntimeError, TypeError):
             self.mw.workbenchActivated.disconnect(self.activate)
         self.restore_labels()
-        if not restore or not self.state or not self.state.get('active'):
+        if restore:
+            self.restore_legacy_toolbars()
+
+    def restore_legacy_toolbars(self):
+        if not self.state or not self.state.get('active'):
             return
         for key in self.state['definitions']:
             parent = self.group(key)
@@ -861,7 +820,7 @@ def apply_theme(action):
     if running and getattr(running,'version','3.0')==VERSION and app.styleSheet()==expected_qss:
         for path,typ,name,value in settings(): param_set(App.ParamGet(path),typ,name,value)
         if AUTO_START: install_startup()
-        App.Console.PrintMessage('Obsidian Copper 4.0.10 is already active. Use the restore controls to remove it.\n'); return
+        App.Console.PrintMessage('Obsidian Copper 4.0.12 is already active. Use the restore controls to remove it.\n'); return
     if running:
         running.detach(); delattr(mw,KEY)
         if isinstance(running,QtCore.QObject): running.deleteLater()
@@ -893,7 +852,7 @@ def apply_theme(action):
         f=QtGui.QFont(); f.fromString(data['font']); app.setFont(f)
         data['active']=False; atomic_json(BACKUP,data)
         raise
-    App.Console.PrintMessage('Obsidian Copper 4.0.10 applied. Layout preserved; native command silhouettes retained. Restore backup: '+str(BACKUP)+'\n')
+    App.Console.PrintMessage('Obsidian Copper 4.0.12 applied. Layout preserved; native command silhouettes retained. Restore backup: '+str(BACKUP)+'\n')
 
 ACTION_TYPE=getattr(QtGui,'QAction',getattr(QtWidgets,'QAction',None))
 from pivy import coin

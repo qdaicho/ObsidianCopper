@@ -2,6 +2,10 @@
 
 Obsidian Copper is a portable dark theme with icon-only toolbars and an engineering viewport. It ships as a single FreeCAD macro.
 
+## What’s new in 1.7.6
+
+- Restores the full native toolbar groups and uses additional rows to fit them. Grouped command dropdowns, icons, and shortcuts remain native.
+
 ## What’s new in 1.7.5
 
 - The viewport information panel has been removed.
